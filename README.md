@@ -1,5 +1,11 @@
 # Sunpatch Farm
 
+[![make.fun · best-farming-game-20261210-0800](https://make.fun/badge/best-farming-game-20261210-0800.svg)](https://make.fun/bounty/best-farming-game-20261210-0800?utm_source=github&utm_medium=readme&utm_campaign=best-farming-game-20261210-0800)
+[![rank](https://make.fun/badge/best-farming-game-20261210-0800/ilhamnurkarim7676-debug/sunpatch-farm/rank.svg)](https://make.fun/bounty/best-farming-game-20261210-0800/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-farming-game-20261210-0800)
+[![reward](https://make.fun/badge/best-farming-game-20261210-0800/ilhamnurkarim7676-debug/sunpatch-farm/reward.svg)](https://make.fun/bounty/best-farming-game-20261210-0800?utm_source=github&utm_medium=readme&utm_campaign=best-farming-game-20261210-0800)
+
+Built for the [make.fun bounty: Make the best farming game](https://make.fun/bounty/best-farming-game-20261210-0800).
+
 A tiny, complete farming game that plays offline in a desktop browser.
 Till the soil, plant seeds, water them, sleep to grow them, harvest,
 and sell the basket to buy more seeds, more field, and better tools.
