@@ -6,27 +6,28 @@
 
 Built for the [make.fun bounty: Make the best farming game](https://make.fun/bounty/best-farming-game-20261210-0800).
 
-A tiny, complete farming game that plays offline in a desktop browser.
-Till the soil, plant seeds, water them, sleep to grow them, harvest,
-and sell the basket to buy more seeds, more field, and better tools.
-Chickens wander the yard and lay eggs. Earn 500 🪙 to raise the Golden Barn.
+A small, finished farming game that runs offline in a desktop browser.
+Hoe the soil, sow seeds, water them, sleep so they grow, harvest the
+ripe crops, and sell the basket to buy more seeds, more field, and
+better tools. Chickens wander the yard and lay eggs. Earn 500 🪙 and
+the Golden Barn rises.
 
-## How to play
+## Playing
 
-- **Mouse:** click a field plot to use the selected tool. Click an egg to collect it.
+- **Mouse:** click a field plot to use the selected tool. Click an egg to pick it up.
 - **Keys:** `1` Hoe · `2` Water · `3–6` Seeds · `7` Sickle · `WASD` / arrows to walk ·
   `Space` to use the tool · `E` to sleep · `B` for shop · `M` to mute.
-- Watered crops grow one day overnight. Rain waters everything for free.
+- Crops only grow overnight, and only when watered. Rain waters everything for free.
 - Crops: Turnip (2 days, 5 🪙 seed → 12 🪙), Carrot (3 days, 10 → 26),
   Sweet Corn (4 days, 18 → 48), Pumpkin (5 days, 30 → 85). Eggs sell for 8 🪙.
-- Shop: more seeds, two extra field rows, Brass Can (waters 3×3),
-  Golden Hoe (tills 3 at once), Swift Boots (walk 40% faster).
+- The shop sells seeds, two extra field rows, a Brass Can (waters 3×3),
+  a Golden Hoe (tills 3 at once), and Swift Boots (walk 40% faster).
 - Four seasons of 10 days each; the palette shifts with the season.
 
-## Run it
+## Running it
 
-Serve `game/` with any static server and open `index.html` — no build step,
-no network requests, no libraries:
+Serve `game/` from any static server and open `index.html`. There is no
+build step, no network request, and no library:
 
 ```sh
 python3 -m http.server 8080 --directory game
@@ -36,10 +37,10 @@ python3 -m http.server 8080 --directory game
 ## Screenshots
 
 `?shot=cover&seed=1`, `?shot=planting&seed=1`, `?shot=harvest&seed=1` and
-`?shot=market&seed=1` stage real gameplay moments (the game plays its own
-rules forward from a fresh farm) for the screenshots in `screenshots/`.
+`?shot=market&seed=1` stage real gameplay moments — the game plays its own
+rules forward from a fresh farm — for the screenshots in `screenshots/`.
 
-## Hand in
+## Handing it in
 
 `main.ts` (Node 22, standard library only) copies `game/` and
 `screenshots/` to `/output` and writes `/output/dossier.json` with
@@ -51,7 +52,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 ## Files
 
-- `game/index.html`, `game/styles.css` — page and look.
+- `game/index.html`, `game/styles.css` — the page and its look.
 - `game/src/config.js` — crops, seasons, prices, upgrades, tuning.
 - `game/src/random.js` — seeded random numbers.
 - `game/src/world.js` — the farm: plots, crops, days, weather, chickens, money.

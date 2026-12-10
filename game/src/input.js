@@ -1,8 +1,8 @@
 // Sunpatch Farm — keyboard and pointer input.
-// One job: turn browser events into a small state the game loop reads.
-// The game never touches DOM events anywhere else.
+// One job: turn browser events into a small state the loop reads each
+// frame. Nothing else in the game touches DOM events.
 
-/** Keys held down, plus the latest pointer position and click. */
+/** Keys held down, the latest pointer spot, and the latest click. */
 export function createInput(canvas) {
   const input = {
     keys: new Set(),
@@ -11,7 +11,7 @@ export function createInput(canvas) {
     pressedKey: null,
   };
 
-  function canvasPoint(event) {
+  function toCanvas(event) {
     const rect = canvas.getBoundingClientRect();
     return {
       x: ((event.clientX - rect.left) / rect.width) * canvas.width,
@@ -29,10 +29,10 @@ export function createInput(canvas) {
     input.keys.delete(event.key.toLowerCase());
   });
   canvas.addEventListener('pointermove', (event) => {
-    input.pointer = { ...canvasPoint(event), down: input.pointer.down };
+    input.pointer = { ...toCanvas(event), down: input.pointer.down };
   });
   canvas.addEventListener('pointerdown', (event) => {
-    const point = canvasPoint(event);
+    const point = toCanvas(event);
     input.pointer = { ...point, down: true };
     input.clicked = point;
   });
@@ -42,14 +42,14 @@ export function createInput(canvas) {
   return input;
 }
 
-/** Consume the click (if any) so it fires exactly once. */
+/** Take the click (if any) so it fires exactly once. */
 export function takeClick(input) {
   const click = input.clicked;
   input.clicked = null;
   return click;
 }
 
-/** Consume a single key press (if any) so it fires exactly once. */
+/** Take one key press (if any) so it fires exactly once. */
 export function takeKey(input) {
   const key = input.pressedKey;
   input.pressedKey = null;

@@ -10,61 +10,61 @@ import {
 } from './world.js';
 
 /** Till every open plot. */
-function tillAll(state) {
-  for (const plot of shuffledPlots(state)) tillPlot(state, plot);
+function tillAll(farm) {
+  for (const plot of shuffledPlots(farm)) tillPlot(farm, plot);
 }
 
 /** Plant a repeating mix of crops over the open plots. */
-function plantMix(state, order) {
-  const plots = shuffledPlots(state);
+function plantMix(farm, order) {
+  const plots = shuffledPlots(farm);
   let i = 0;
   for (const plot of plots) {
     if (!plot.tilled || plot.crop) continue;
-    plantSeed(state, plot, order[i % order.length]);
+    plantSeed(farm, plot, order[i % order.length]);
     i += 1;
   }
 }
 
 /** Water every planted plot. */
-function waterAll(state) {
-  for (const plot of state.plots) {
-    if (plot.crop && !plot.crop.watered) waterPlot(state, plot);
+function waterAll(farm) {
+  for (const plot of farm.plots) {
+    if (plot.crop && !plot.crop.watered) waterPlot(farm, plot);
   }
 }
 
 /** Sleep `n` days, watering each morning so crops actually grow. */
-function sleepDays(state, n) {
+function sleepDays(farm, n) {
   for (let i = 0; i < n; i += 1) {
-    waterAll(state);
-    endDay(state);
+    waterAll(farm);
+    endDay(farm);
   }
 }
 
 /** Buy a big seed stock for the scene (coins are topped up first). */
-function stockSeeds(state, n) {
-  state.coins = 5000;
-  for (const key of ['turnip', 'carrot', 'corn', 'pumpkin']) buySeeds(state, key, n);
+function stockSeeds(farm, n) {
+  farm.coins = 5000;
+  for (const key of ['turnip', 'carrot', 'corn', 'pumpkin']) buySeeds(farm, key, n);
 }
 
 /** Set the calendar after the sleeps, so sleeping cannot roll it past. */
-function setCalendar(state, day, seasonIndex, seasonDay) {
-  state.day = day;
-  state.seasonIndex = seasonIndex;
-  state.seasonDay = seasonDay;
+function setCalendar(farm, day, seasonIndex, seasonDay) {
+  farm.day = day;
+  farm.seasonIndex = seasonIndex;
+  farm.seasonDay = seasonDay;
 }
 
 /** Staged scenes freeze mid-action: drop one-shot particles and floaters
  * so the screenshot is clean (gameplay spawns them again on the next action). */
-function finish(state, shot) {
-  state.particles = [];
-  state.floaters = [];
+function finish(farm, shot) {
+  farm.particles = [];
+  farm.floaters = [];
   return shot;
 }
 
 /** Harvest every ripe crop, then sell it all. */
-function harvestAndSell(state) {
-  for (const plot of state.plots) harvestPlot(state, plot);
-  sellAll(state);
+function harvestAndSell(farm) {
+  for (const plot of farm.plots) harvestPlot(farm, plot);
+  sellAll(farm);
 }
 
 /**
@@ -72,88 +72,88 @@ function harvestAndSell(state) {
  * show over it: { screen, shopOpen, toast }. Any other name is 'planting'.
  */
 export function stageShot(name, seed = 1) {
-  const state = createWorld(seed);
+  const farm = createWorld(seed);
   if (name === 'cover') {
     // A thriving mid-summer farm: every stage on show, farmer mid-field.
-    stockSeeds(state, 20);
-    buyUpgrade(state, 'rows1');
-    tillAll(state);
-    plantMix(state, ['turnip', 'carrot', 'corn', 'pumpkin']);
-    sleepDays(state, 2);
-    waterAll(state);
+    stockSeeds(farm, 20);
+    buyUpgrade(farm, 'rows1');
+    tillAll(farm);
+    plantMix(farm, ['turnip', 'carrot', 'corn', 'pumpkin']);
+    sleepDays(farm, 2);
+    waterAll(farm);
     // Re-plant a few fresh sprouts so all four stages read at once.
-    for (const plot of state.plots.slice(0, 4)) {
+    for (const plot of farm.plots.slice(0, 4)) {
       if (plot.crop) { plot.crop = null; }
-      plantSeed(state, plot, 'turnip');
+      plantSeed(farm, plot, 'turnip');
     }
-    setCalendar(state, 12, 1, 2);
-    state.coins = 342;
-    state.earned = 210;
-    state.farmer.x = 640;
-    state.farmer.y = 470;
-    state.farmer.dir = 'up';
-    state.farmer.swing = 0.2;
-    state.farmer.swingTool = 'water';
-    state.produce = { turnip: 6, carrot: 4, corn: 2, pumpkin: 1 };
-    state.eggs = 3;
-    state.eggsOnGround = [{ x: 1080, y: 560 }, { x: 1120, y: 585 }];
-    return finish(state, { state, screen: 'play', shopOpen: false, toast: '' });
+    setCalendar(farm, 12, 1, 2);
+    farm.coins = 342;
+    farm.earned = 210;
+    farm.farmer.x = 640;
+    farm.farmer.y = 470;
+    farm.farmer.dir = 'up';
+    farm.farmer.swing = 0.2;
+    farm.farmer.swingTool = 'water';
+    farm.produce = { turnip: 6, carrot: 4, corn: 2, pumpkin: 1 };
+    farm.eggs = 3;
+    farm.eggsOnGround = [{ x: 1080, y: 560 }, { x: 1120, y: 585 }];
+    return finish(farm, { state: farm, screen: 'play', shopOpen: false, toast: '' });
   }
   if (name === 'harvest') {
     // Golden autumn morning: pumpkins and corn ripe, basket full.
-    stockSeeds(state, 20);
-    buyUpgrade(state, 'rows1');
-    buyUpgrade(state, 'can');
-    tillAll(state);
-    plantMix(state, ['pumpkin', 'corn', 'pumpkin', 'carrot']);
-    sleepDays(state, 5);
-    waterAll(state);
-    setCalendar(state, 28, 2, 8);
-    state.coins = 486;
-    state.earned = 430;
-    state.farmer.x = 560;
-    state.farmer.y = 430;
-    state.farmer.dir = 'right';
-    state.farmer.swing = 0.2;
-    state.farmer.swingTool = 'sickle';
-    state.produce = { turnip: 9, carrot: 7, corn: 5, pumpkin: 4 };
-    state.eggs = 5;
-    state.eggsOnGround = [{ x: 1090, y: 555 }];
-    return finish(state, { state, screen: 'play', shopOpen: false, toast: 'Ripe pumpkins! Press 7 and click to harvest.' });
+    stockSeeds(farm, 20);
+    buyUpgrade(farm, 'rows1');
+    buyUpgrade(farm, 'can');
+    tillAll(farm);
+    plantMix(farm, ['pumpkin', 'corn', 'pumpkin', 'carrot']);
+    sleepDays(farm, 5);
+    waterAll(farm);
+    setCalendar(farm, 28, 2, 8);
+    farm.coins = 486;
+    farm.earned = 430;
+    farm.farmer.x = 560;
+    farm.farmer.y = 430;
+    farm.farmer.dir = 'right';
+    farm.farmer.swing = 0.2;
+    farm.farmer.swingTool = 'sickle';
+    farm.produce = { turnip: 9, carrot: 7, corn: 5, pumpkin: 4 };
+    farm.eggs = 5;
+    farm.eggsOnGround = [{ x: 1090, y: 555 }];
+    return finish(farm, { state: farm, screen: 'play', shopOpen: false, toast: 'Ripe pumpkins! Press 7 and click to harvest.' });
   }
   if (name === 'market') {
     // Shop open over a rich late-summer farm, inventory full.
-    stockSeeds(state, 12);
-    buyUpgrade(state, 'rows1');
-    buyUpgrade(state, 'boots');
-    tillAll(state);
-    plantMix(state, ['corn', 'carrot', 'turnip', 'pumpkin']);
-    sleepDays(state, 3);
-    waterAll(state);
-    setCalendar(state, 19, 1, 9);
-    state.coins = 268;
-    state.earned = 320;
-    state.farmer.x = 700;
-    state.farmer.y = 520;
-    state.farmer.dir = 'down';
-    state.produce = { turnip: 12, carrot: 8, corn: 6, pumpkin: 2 };
-    state.eggs = 4;
-    return finish(state, { state, screen: 'play', shopOpen: true, toast: '' });
+    stockSeeds(farm, 12);
+    buyUpgrade(farm, 'rows1');
+    buyUpgrade(farm, 'boots');
+    tillAll(farm);
+    plantMix(farm, ['corn', 'carrot', 'turnip', 'pumpkin']);
+    sleepDays(farm, 3);
+    waterAll(farm);
+    setCalendar(farm, 19, 1, 9);
+    farm.coins = 268;
+    farm.earned = 320;
+    farm.farmer.x = 700;
+    farm.farmer.y = 520;
+    farm.farmer.dir = 'down';
+    farm.produce = { turnip: 12, carrot: 8, corn: 6, pumpkin: 2 };
+    farm.eggs = 4;
+    return finish(farm, { state: farm, screen: 'play', shopOpen: true, toast: '' });
   }
   // 'planting': day 2 of spring, fresh rows, hoe in hand.
-  stockSeeds(state, 20);
-  tillAll(state);
-  plantMix(state, ['turnip', 'carrot']);
-  waterAll(state);
-  setCalendar(state, 2, 0, 2);
-  state.coins = 48;
-  state.earned = 0;
-  state.farmer.x = 520;
-  state.farmer.y = 420;
-  state.farmer.dir = 'up';
-  state.farmer.swing = 0.2;
-  state.farmer.swingTool = 'hoe';
-  return finish(state, { state, screen: 'play', shopOpen: false, toast: 'Hoe the soil, plant seeds, water them, sleep to grow!' });
+  stockSeeds(farm, 20);
+  tillAll(farm);
+  plantMix(farm, ['turnip', 'carrot']);
+  waterAll(farm);
+  setCalendar(farm, 2, 0, 2);
+  farm.coins = 48;
+  farm.earned = 0;
+  farm.farmer.x = 520;
+  farm.farmer.y = 420;
+  farm.farmer.dir = 'up';
+  farm.farmer.swing = 0.2;
+  farm.farmer.swingTool = 'hoe';
+  return finish(farm, { state: farm, screen: 'play', shopOpen: false, toast: 'Hoe the soil, plant seeds, water them, sleep to grow!' });
 }
 
 /** The staged scenes, in screenshot order. */

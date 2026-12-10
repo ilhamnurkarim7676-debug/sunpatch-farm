@@ -25,18 +25,18 @@
   </header>
 
   <main id="stage">
-    <canvas id="game" width="1280" height="660" aria-label="Sunpatch Farm: hoe the soil, plant seeds, water them, harvest, and sell at the market"></canvas>
+    <canvas id="game" width="1280" height="660" aria-label="Sunpatch Farm game field: till plots, plant and water seeds, harvest ripe crops, sell the basket"></canvas>
     <div id="toast" role="status"></div>
 
     <div id="title" class="overlay">
       <div class="panel">
         <h1>🌻 Sunpatch Farm</h1>
-        <p class="tagline">A tiny farm, a big harvest. Till the soil, plant seeds,<br>
+        <p class="tagline">A tiny farm, a big harvest. Till the soil, sow the seeds,<br>
         water them, sleep, and sell what grows.</p>
         <button id="start-btn" class="big">▶ Start farming</button>
         <button id="how-btn">How to play</button>
         <div id="howto">
-          <p><b>Mouse:</b> click a plot to use the selected tool. Click an egg to collect it.</p>
+          <p><b>Mouse:</b> click a plot to use the selected tool. Click an egg to pick it up.</p>
           <p><b>Keys:</b> 1 Hoe · 2 Water · 3–6 Seeds · 7 Sickle · WASD / arrows to walk ·
           Space to use the tool · E to sleep · B for shop · M to mute.</p>
           <p>Watered crops grow overnight. Rain waters everything for free.
@@ -56,12 +56,12 @@
   </main>
 
   <footer id="toolbar">
-    <button class="tool active" data-tool="hoe" title="Hoe — till the soil (key 1)">⛏️ Hoe</button>
+    <button class="tool active" data-tool="hoe" title="Hoe — till soil (key 1)">⛏️ Hoe</button>
     <button class="tool" data-tool="water" title="Watering can — water crops so they grow overnight (key 2)">💧 Water</button>
-    <button class="tool" data-tool="seed" data-seed="turnip" title="Plant turnip seeds (key 3)">🟣 Turnip <span class="count" id="seed-turnip">×4</span></button>
-    <button class="tool" data-tool="seed" data-seed="carrot" title="Plant carrot seeds (key 4)">🥕 Carrot <span class="count" id="seed-carrot">×2</span></button>
-    <button class="tool" data-tool="seed" data-seed="corn" title="Plant corn seeds (key 5)">🌽 Corn <span class="count" id="seed-corn">×0</span></button>
-    <button class="tool" data-tool="seed" data-seed="pumpkin" title="Plant pumpkin seeds (key 6)">🎃 Pumpkin <span class="count" id="seed-pumpkin">×0</span></button>
+    <button class="tool" data-tool="seed" data-seed="turnip" title="Sow turnip seeds (key 3)">🟣 Turnip <span class="count" id="seed-turnip">×4</span></button>
+    <button class="tool" data-tool="seed" data-seed="carrot" title="Sow carrot seeds (key 4)">🥕 Carrot <span class="count" id="seed-carrot">×2</span></button>
+    <button class="tool" data-tool="seed" data-seed="corn" title="Sow corn seeds (key 5)">🌽 Corn <span class="count" id="seed-corn">×0</span></button>
+    <button class="tool" data-tool="seed" data-seed="pumpkin" title="Sow pumpkin seeds (key 6)">🎃 Pumpkin <span class="count" id="seed-pumpkin">×0</span></button>
     <button class="tool" data-tool="sickle" title="Sickle — harvest ripe crops (key 7)">🌾 Harvest</button>
     <span class="spacer"></span>
     <button id="btn-shop" title="Open the shop (key B)">🛒 Shop</button>

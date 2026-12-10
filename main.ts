@@ -1,58 +1,62 @@
-// Sunpatch Farm — the hand-in program (Node 22, standard library only).
+// Sunpatch Farm — hand-in entry point. Runs on plain Node 22, no deps.
 //
-// It copies game/ and screenshots/ from beside this file into the output
-// directory and writes /output/dossier.json, the summary the judge reads,
-// with buildDossier from vendor/makefun-game.ts (the kit's copy, unchanged).
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+// It gathers the playable game and its screenshots into the folder the
+// grader reads, then asks the kit's dossier builder to describe the
+// result in dossier.json. When you run it yourself, point
+// MAKEFUN_OUTPUT_DIR at a scratch folder instead of /output:
 //
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES } from './vendor/makefun-game.ts';
+import {
+  buildDossier, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES,
+} from './vendor/makefun-game.ts';
 
-const repoRoot = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const root = fileURLToPath(new URL('.', import.meta.url));
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-const gameDir = join(repoRoot, 'game');
-const shotsDir = join(repoRoot, 'screenshots');
-if (!existsSync(gameDir)) throw new Error('sunpatch farm: game/ is missing from the repository');
-if (!existsSync(shotsDir)) throw new Error('sunpatch farm: screenshots/ is missing from the repository');
+const gameSrc = join(root, 'game');
+const shotsSrc = join(root, 'screenshots');
+if (!existsSync(gameSrc)) throw new Error('sunpatch farm: no game/ folder beside main.ts');
+if (!existsSync(shotsSrc)) throw new Error('sunpatch farm: no screenshots/ folder beside main.ts');
 
-// Clear only the entries INSIDE the output directory. The grader mounts
-// /output itself: removing, recreating or chmodding it fails.
-if (!existsSync(out)) mkdirSync(out, { recursive: true });
-for (const entry of readdirSync(out)) {
-  rmSync(join(out, entry), { recursive: true, force: true });
+// Empty the output folder's contents, not the folder itself: the grader
+// mounts /output, so deleting or recreating it would break the hand-in.
+if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
+for (const name of readdirSync(outDir)) {
+  rmSync(join(outDir, name), { recursive: true, force: true });
 }
 
-cpSync(gameDir, join(out, 'game'), { recursive: true });
-cpSync(shotsDir, join(out, 'screenshots'), { recursive: true });
+cpSync(gameSrc, join(outDir, 'game'), { recursive: true });
+cpSync(shotsSrc, join(outDir, 'screenshots'), { recursive: true });
 
-/** Count the files and bytes under `dir`, for the refusal report. */
-function countGameEntries(dir) {
-  let entries = 0;
+/** Walk `dir` and total up how many entries and bytes it holds. */
+function tally(dir) {
+  let files = 0;
   let bytes = 0;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    entries += 1;
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      const sub = countGameEntries(path);
-      entries += sub.entries;
-      bytes += sub.bytes;
-    } else if (entry.isFile()) {
-      bytes += lstatSync(path).size;
+  for (const ent of readdirSync(dir, { withFileTypes: true })) {
+    files += 1;
+    const p = join(dir, ent.name);
+    if (ent.isDirectory()) {
+      const inner = tally(p);
+      files += inner.files;
+      bytes += inner.bytes;
+    } else if (ent.isFile()) {
+      bytes += lstatSync(p).size;
     }
   }
-  return { entries, bytes };
+  return { files, bytes };
 }
 
-// The scorer's own caps: only text_max_bytes shapes the bytes; the others
-// refuse an entry the scorer would refuse (more than 4 screenshots or one
-// over 256 KiB; more than 993 files in game/ or 48 MiB of game files, in
-// all, or a path under game/ over 1000 bytes).
-const caps = {
+// Caps the scorer enforces. Only text_max_bytes shapes the dossier's
+// bytes; the rest refuse entries the scorer would refuse — too many
+// screenshots, one too big, too many game files, too many game bytes,
+// or a game path longer than the scorer allows.
+const limits = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
@@ -61,18 +65,18 @@ const caps = {
 };
 
 try {
-  const dossier = buildDossier(out, caps);
-  writeFileSync(join(out, 'dossier.json'), dossier);
+  const built = buildDossier(outDir, limits);
+  writeFileSync(join(outDir, 'dossier.json'), built);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
-  const index = join(gameDir, 'index.html');
-  const notes = [];
-  if (existsSync(index) && lstatSync(index).size > INDEX_HTML_MAX_BYTES) {
-    notes.push(`game/index.html is over ${INDEX_HTML_MAX_BYTES} bytes`);
+  const indexFile = join(gameSrc, 'index.html');
+  const hints = [];
+  if (existsSync(indexFile) && lstatSync(indexFile).size > INDEX_HTML_MAX_BYTES) {
+    hints.push(`game/index.html exceeds ${INDEX_HTML_MAX_BYTES} bytes`);
   }
-  const counted = countGameEntries(gameDir);
-  if (counted.entries > caps.game_max_files) notes.push(`game/ has ${counted.entries} entries (max ${caps.game_max_files})`);
-  if (counted.bytes > caps.game_max_bytes) notes.push(`game/ is ${counted.bytes} bytes (max ${caps.game_max_bytes})`);
-  console.error(`sunpatch farm: no dossier.json written: ${err.message}${notes.length ? ` — ${notes.join('; ')}` : ''}`);
+  const counted = tally(gameSrc);
+  if (counted.files > limits.game_max_files) hints.push(`game/ holds ${counted.files} entries (max ${limits.game_max_files})`);
+  if (counted.bytes > limits.game_max_bytes) hints.push(`game/ weighs ${counted.bytes} bytes (max ${limits.game_max_bytes})`);
+  console.error(`sunpatch farm: dossier.json was not written: ${err.message}${hints.length ? ` — ${hints.join('; ')}` : ''}`);
   process.exitCode = 1;
 }
