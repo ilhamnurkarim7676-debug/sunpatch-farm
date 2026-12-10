@@ -78,35 +78,40 @@ function noise(seconds, lowpass = 1200, delay = 0) {
   source.start(t0);
 }
 
+/**
+ * Every effect as a list of steps. A step is
+ * ['tone', freq, seconds, type, slideTo, delay] or
+ * ['noise', seconds, lowpass, delay].
+ */
+const EFFECTS = {
+  till: [['noise', 0.12, 500, 0], ['tone', 110, 0.1, 'triangle', 70, 0]],
+  water: [['noise', 0.35, 2400, 0]],
+  plant: [['tone', 520, 0.12, 'sine', 760, 0]],
+  harvest: [['tone', 660, 0.1, 'sine', null, 0], ['tone', 880, 0.14, 'sine', null, 0.07]],
+  coin: [['tone', 990, 0.09, 'square', null, 0], ['tone', 1320, 0.16, 'square', null, 0.06]],
+  error: [['tone', 160, 0.16, 'sawtooth', 120, 0]],
+  sleep: [['tone', 392, 0.3, 'sine', null, 0], ['tone', 523, 0.4, 'sine', null, 0.12], ['tone', 659, 0.5, 'sine', null, 0.24]],
+  cluck: [['tone', 300, 0.07, 'square', 220, 0], ['tone', 340, 0.06, 'square', 260, 0.08]],
+  click: [['tone', 700, 0.05, 'sine', null, 0]],
+  buy: [['tone', 523, 0.1, 'sine', null, 0], ['tone', 659, 0.1, 'sine', null, 0.08], ['tone', 784, 0.18, 'sine', null, 0.16]],
+};
+
+function playEffect(name) {
+  for (const step of EFFECTS[name] ?? []) {
+    if (step[0] === 'noise') noise(step[1], step[2], step[3]);
+    else tone(step[1], step[2], step[3], step[4], step[5]);
+  }
+}
+
 export const sfx = {
-  till() {
-    noise(0.12, 500);
-    tone(110, 0.1, 'triangle', 70);
-  },
-  water() { noise(0.35, 2400); },
-  plant() { tone(520, 0.12, 'sine', 760); },
-  harvest() {
-    tone(660, 0.1, 'sine');
-    tone(880, 0.14, 'sine', null, 0.07);
-  },
-  coin() {
-    tone(990, 0.09, 'square');
-    tone(1320, 0.16, 'square', null, 0.06);
-  },
-  error() { tone(160, 0.16, 'sawtooth', 120); },
-  sleep() {
-    tone(392, 0.3, 'sine');
-    tone(523, 0.4, 'sine', null, 0.12);
-    tone(659, 0.5, 'sine', null, 0.24);
-  },
-  cluck() {
-    tone(300, 0.07, 'square', 220);
-    tone(340, 0.06, 'square', 260, 0.08);
-  },
-  click() { tone(700, 0.05, 'sine'); },
-  buy() {
-    tone(523, 0.1, 'sine');
-    tone(659, 0.1, 'sine', null, 0.08);
-    tone(784, 0.18, 'sine', null, 0.16);
-  },
+  till() { playEffect('till'); },
+  water() { playEffect('water'); },
+  plant() { playEffect('plant'); },
+  harvest() { playEffect('harvest'); },
+  coin() { playEffect('coin'); },
+  error() { playEffect('error'); },
+  sleep() { playEffect('sleep'); },
+  cluck() { playEffect('cluck'); },
+  click() { playEffect('click'); },
+  buy() { playEffect('buy'); },
 };

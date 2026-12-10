@@ -1,24 +1,87 @@
 // Sunpatch Farm — everything the player sees: sky, farmhouse, barn, pond,
 // fence, field, crops at every stage, chickens, the farmer and his tools.
-// One job: draw the farm. It never changes the farm.
+// The picture is built as lists of small shapes and painted in order;
+// nothing here changes the farm, it only shows it.
+//
+// A shape is a short array whose first item names the operation:
+//   ['rect', x, y, w, h, color]            filled rectangle
+//   ['rrect', x, y, w, h, r, color]        filled rounded rectangle
+//   ['oval', x, y, rx, ry, color]          filled ellipse
+//   ['disc', x, y, r, color]               filled circle
+//   ['poly', [[x, y], ...], color]         filled polygon
+//   ['seg', x1, y1, x2, y2, color, width]  stroked straight line
+//   ['bend', x1, y1, cx, cy, x2, y2, color, width]  stroked quadratic curve
+//   ['arc', x, y, r, a0, a1, color, width] stroked arc
+//   ['box', x, y, w, h, color, width]     stroked rectangle
+//   ['words', text, x, y, font, color]     filled text, centred
 
 import { CROPS, FIELD, SEASONS, VIEW } from './config.js';
 import { plotRect, seasonOf } from './world.js';
 
-function rrect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-function oval(ctx, x, y, rx, ry) {
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fill();
+function paint(ctx, shapes) {
+  for (const s of shapes) {
+    const op = s[0];
+    if (op === 'rect') {
+      ctx.fillStyle = s[5];
+      ctx.fillRect(s[1], s[2], s[3], s[4]);
+    } else if (op === 'rrect') {
+      ctx.fillStyle = s[6];
+      ctx.beginPath();
+      ctx.moveTo(s[1] + s[5], s[2]);
+      ctx.arcTo(s[1] + s[3], s[2], s[1] + s[3], s[2] + s[4], s[5]);
+      ctx.arcTo(s[1] + s[3], s[2] + s[4], s[1], s[2] + s[4], s[5]);
+      ctx.arcTo(s[1], s[2] + s[4], s[1], s[2], s[5]);
+      ctx.arcTo(s[1], s[2], s[1] + s[3], s[2], s[5]);
+      ctx.closePath();
+      ctx.fill();
+    } else if (op === 'oval') {
+      ctx.fillStyle = s[5];
+      ctx.beginPath();
+      ctx.ellipse(s[1], s[2], s[3], s[4], 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (op === 'disc') {
+      ctx.fillStyle = s[4];
+      ctx.beginPath();
+      ctx.arc(s[1], s[2], s[3], 0, Math.PI * 2);
+      ctx.fill();
+    } else if (op === 'poly') {
+      ctx.fillStyle = s[2];
+      ctx.beginPath();
+      ctx.moveTo(s[1][0][0], s[1][0][1]);
+      for (let i = 1; i < s[1].length; i += 1) ctx.lineTo(s[1][i][0], s[1][i][1]);
+      ctx.closePath();
+      ctx.fill();
+    } else if (op === 'seg') {
+      ctx.strokeStyle = s[5];
+      ctx.lineWidth = s[6];
+      ctx.beginPath();
+      ctx.moveTo(s[1], s[2]);
+      ctx.lineTo(s[3], s[4]);
+      ctx.stroke();
+    } else if (op === 'bend') {
+      ctx.strokeStyle = s[7];
+      ctx.lineWidth = s[8];
+      ctx.beginPath();
+      ctx.moveTo(s[1], s[2]);
+      ctx.quadraticCurveTo(s[3], s[4], s[5], s[6]);
+      ctx.stroke();
+    } else if (op === 'arc') {
+      ctx.strokeStyle = s[6];
+      ctx.lineWidth = s[7];
+      ctx.beginPath();
+      ctx.arc(s[1], s[2], s[3], s[4], s[5]);
+      ctx.stroke();
+    } else if (op === 'box') {
+      ctx.strokeStyle = s[5];
+      ctx.lineWidth = s[6];
+      ctx.strokeRect(s[1], s[2], s[3], s[4]);
+    } else if (op === 'words') {
+      ctx.fillStyle = s[5];
+      ctx.font = s[4];
+      ctx.textAlign = 'center';
+      ctx.fillText(s[1], s[2], s[3]);
+    }
+  }
 }
 
 function drawSky(ctx, farm) {
@@ -28,20 +91,21 @@ function drawSky(ctx, farm) {
   sky.addColorStop(1, '#fff3c4');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, VIEW.width, 200);
-  // Sun, top right.
-  ctx.fillStyle = '#ffd23f';
-  oval(ctx, 1150, 62, 34, 34);
-  ctx.fillStyle = '#ffedb0';
-  oval(ctx, 1150, 62, 24, 24);
+  const shapes = [
+    ['disc', 1150, 62, 34, '#ffd23f'],
+    ['disc', 1150, 62, 24, '#ffedb0'],
+  ];
   // Clouds drift with the clock.
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
   for (let i = 0; i < 3; i += 1) {
     const cx = ((farm.time * 6 + i * 430) % 1500) - 120;
     const cy = 48 + i * 34;
-    oval(ctx, cx, cy, 52, 18);
-    oval(ctx, cx + 34, cy + 6, 40, 15);
-    oval(ctx, cx - 36, cy + 8, 36, 13);
+    shapes.push(
+      ['oval', cx, cy, 52, 18, 'rgba(255,255,255,0.9)'],
+      ['oval', cx + 34, cy + 6, 40, 15, 'rgba(255,255,255,0.9)'],
+      ['oval', cx - 36, cy + 8, 36, 13, 'rgba(255,255,255,0.9)'],
+    );
   }
+  paint(ctx, shapes);
   // Rolling hills behind the farm.
   ctx.fillStyle = '#8fc97a';
   ctx.beginPath();
@@ -56,179 +120,176 @@ function drawSky(ctx, farm) {
 
 function drawGround(ctx, farm) {
   const season = seasonOf(farm);
-  ctx.fillStyle = season.grass;
-  ctx.fillRect(0, 200, VIEW.width, VIEW.height - 200);
+  const shapes = [['rect', 0, 200, VIEW.width, VIEW.height - 200, season.grass]];
   // Mown stripes across the lawn.
-  ctx.fillStyle = season.grassDark;
   for (let i = 0; i < 6; i += 1) {
-    if (i % 2 === 0) ctx.fillRect(0, 200 + i * 78, VIEW.width, 39);
+    if (i % 2 === 0) shapes.push(['rect', 0, 200 + i * 78, VIEW.width, 39, season.grassDark]);
   }
   // Dirt path from the bottom edge up to the field.
-  ctx.fillStyle = '#d9b380';
-  ctx.beginPath();
-  ctx.moveTo(600, 660);
-  ctx.lineTo(612, 470);
-  ctx.lineTo(668, 470);
-  ctx.lineTo(680, 660);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#c9a06a';
+  shapes.push(['poly', [[600, 660], [612, 470], [668, 470], [680, 660]], '#d9b380']);
   for (let i = 0; i < 5; i += 1) {
-    oval(ctx, 640, 500 + i * 34, 16, 6);
+    shapes.push(['oval', 640, 500 + i * 34, 16, 6, '#c9a06a']);
   }
+  paint(ctx, shapes);
 }
 
 function drawFarmhouse(ctx) {
   // Little white farmhouse, left of the field.
-  ctx.fillStyle = '#fff6e8';
-  ctx.fillRect(64, 210, 150, 96);
-  ctx.fillStyle = '#c65b4e';
-  ctx.beginPath();
-  ctx.moveTo(52, 212);
-  ctx.lineTo(139, 152);
-  ctx.lineTo(226, 212);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#7a4a2b';
-  ctx.fillRect(126, 258, 28, 48);
-  ctx.fillStyle = '#9fd8ef';
-  ctx.fillRect(80, 228, 28, 26);
-  ctx.fillRect(172, 228, 28, 26);
-  ctx.strokeStyle = '#7a4a2b';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(80, 228, 28, 26);
-  ctx.strokeRect(172, 228, 28, 26);
-  ctx.fillStyle = '#c65b4e';
-  ctx.font = 'bold 15px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('SUNPATCH', 139, 330);
+  paint(ctx, [
+    ['rect', 64, 210, 150, 96, '#fff6e8'],
+    ['poly', [[52, 212], [139, 152], [226, 212]], '#c65b4e'],
+    ['rect', 126, 258, 28, 48, '#7a4a2b'],
+    ['rect', 80, 228, 28, 26, '#9fd8ef'],
+    ['rect', 172, 228, 28, 26, '#9fd8ef'],
+    ['box', 80, 228, 28, 26, '#7a4a2b', 2],
+    ['box', 172, 228, 28, 26, '#7a4a2b', 2],
+    ['words', 'SUNPATCH', 139, 330, 'bold 15px sans-serif', '#c65b4e'],
+  ]);
 }
 
 function drawBarn(ctx, farm) {
   // Red barn, right of the field — golden once the barn goal is met.
   const gold = farm.barnBuilt;
-  ctx.fillStyle = gold ? '#e8a91c' : '#b8442f';
-  ctx.fillRect(1024, 216, 170, 92);
-  ctx.fillStyle = gold ? '#f7c948' : '#8f2f20';
-  ctx.beginPath();
-  ctx.moveTo(1014, 218);
-  ctx.lineTo(1109, 158);
-  ctx.lineTo(1204, 218);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(1072, 216);
-  ctx.lineTo(1072, 308);
-  ctx.moveTo(1024, 262);
-  ctx.lineTo(1194, 262);
-  ctx.stroke();
-  ctx.fillStyle = '#6b3419';
-  ctx.fillRect(1093, 262, 32, 46);
+  paint(ctx, [
+    ['rect', 1024, 216, 170, 92, gold ? '#e8a91c' : '#b8442f'],
+    ['poly', [[1014, 218], [1109, 158], [1204, 218]], gold ? '#f7c948' : '#8f2f20'],
+    ['seg', 1072, 216, 1072, 308, '#fff', 4],
+    ['seg', 1024, 262, 1194, 262, '#fff', 4],
+    ['rect', 1093, 262, 32, 46, '#6b3419'],
+  ]);
   if (gold) {
-    ctx.fillStyle = '#fff3b0';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('★ GOLDEN BARN ★', 1109, 336);
+    paint(ctx, [['words', '★ GOLDEN BARN ★', 1109, 336, 'bold 15px sans-serif', '#fff3b0']]);
   }
 }
 
 function drawPond(ctx, farm) {
-  ctx.fillStyle = '#6fb7d9';
-  oval(ctx, 180, 545, 110, 42);
-  ctx.fillStyle = '#8fd0ea';
-  oval(ctx, 165, 538, 70, 26);
+  paint(ctx, [
+    ['oval', 180, 545, 110, 42, '#6fb7d9'],
+    ['oval', 165, 538, 70, 26, '#8fd0ea'],
+    ['oval', 90, 505, 18, 12, '#4e9a3d'],
+    ['oval', 272, 580, 20, 13, '#4e9a3d'],
+  ]);
+  // A ripple that slides across the water.
   ctx.strokeStyle = 'rgba(255,255,255,0.7)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.ellipse(180 + Math.sin(farm.time * 0.8) * 8, 545, 46, 10, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = '#4e9a3d';
-  oval(ctx, 90, 505, 18, 12);
-  oval(ctx, 272, 580, 20, 13);
 }
 
 function drawCoop(ctx) {
-  ctx.fillStyle = '#a9804e';
-  ctx.fillRect(1060, 500, 110, 64);
-  ctx.fillStyle = '#8a5f33';
-  ctx.beginPath();
-  ctx.moveTo(1052, 502);
-  ctx.lineTo(1115, 462);
-  ctx.lineTo(1178, 502);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#5a3d1e';
-  ctx.beginPath();
-  ctx.arc(1115, 540, 14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('COOP', 1115, 592);
+  paint(ctx, [
+    ['rect', 1060, 500, 110, 64, '#a9804e'],
+    ['poly', [[1052, 502], [1115, 462], [1178, 502]], '#8a5f33'],
+    ['disc', 1115, 540, 14, '#5a3d1e'],
+    ['words', 'COOP', 1115, 592, 'bold 13px sans-serif', '#fff'],
+  ]);
 }
 
 function drawFence(ctx) {
-  ctx.strokeStyle = '#a9804e';
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
   const x0 = FIELD.x - 18;
   const x1 = FIELD.x + FIELD.cols * 62 + 14;
   const y0 = FIELD.y - 18;
   const y1 = FIELD.y + FIELD.rowsMax * 62 + 10;
-  ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-  ctx.fillStyle = '#a9804e';
+  const shapes = [['box', x0, y0, x1 - x0, y1 - y0, '#a9804e', 5]];
   for (let x = x0; x <= x1; x += 62) {
-    ctx.fillRect(x - 3, y0 - 8, 6, 18);
-    ctx.fillRect(x - 3, y1 - 8, 6, 18);
+    shapes.push(['rect', x - 3, y0 - 8, 6, 18, '#a9804e']);
+    shapes.push(['rect', x - 3, y1 - 8, 6, 18, '#a9804e']);
   }
   for (let y = y0; y <= y1; y += 62) {
-    ctx.fillRect(x0 - 8, y - 3, 18, 6);
-    ctx.fillRect(x1 - 8, y - 3, 18, 6);
+    shapes.push(['rect', x0 - 8, y - 3, 18, 6, '#a9804e']);
+    shapes.push(['rect', x1 - 8, y - 3, 18, 6, '#a9804e']);
   }
+  ctx.lineCap = 'round';
+  paint(ctx, shapes);
 }
 
 function drawPlot(ctx, farm, plot) {
   const rect = plotRect(plot);
+  const shapes = [];
   if (plot.locked) {
-    ctx.fillStyle = 'rgba(90, 120, 60, 0.55)';
-    rrect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.font = 'bold 13px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('🔒', rect.x + rect.w / 2, rect.y + rect.h / 2 + 5);
+    shapes.push(
+      ['rrect', rect.x, rect.y, rect.w, rect.h, 8, 'rgba(90, 120, 60, 0.55)'],
+      ['words', '🔒', rect.x + rect.w / 2, rect.y + rect.h / 2 + 5, 'bold 13px sans-serif', 'rgba(255,255,255,0.85)'],
+    );
+    paint(ctx, shapes);
     return;
   }
   if (!plot.tilled) {
-    ctx.fillStyle = 'rgba(120, 170, 80, 0.5)';
-    rrect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(rect.x + 12, rect.y + rect.h / 2);
-    ctx.quadraticCurveTo(rect.x + rect.w / 2, rect.y + 12, rect.x + rect.w - 12, rect.y + rect.h / 2);
-    ctx.stroke();
+    shapes.push(
+      ['rrect', rect.x, rect.y, rect.w, rect.h, 8, 'rgba(120, 170, 80, 0.5)'],
+      ['bend', rect.x + 12, rect.y + rect.h / 2, rect.x + rect.w / 2, rect.y + 12, rect.x + rect.w - 12, rect.y + rect.h / 2, 'rgba(255,255,255,0.35)', 2],
+    );
+    paint(ctx, shapes);
     return;
   }
-  ctx.fillStyle = plot.crop && plot.crop.watered ? '#6b4226' : '#8a5a32';
-  rrect(ctx, rect.x, rect.y, rect.w, rect.h, 8);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-  ctx.lineWidth = 2;
+  shapes.push(['rrect', rect.x, rect.y, rect.w, rect.h, 8, plot.crop && plot.crop.watered ? '#6b4226' : '#8a5a32']);
   for (let i = 1; i <= 2; i += 1) {
-    ctx.beginPath();
-    ctx.moveTo(rect.x + 6, rect.y + (rect.h / 3) * i);
-    ctx.lineTo(rect.x + rect.w - 6, rect.y + (rect.h / 3) * i);
-    ctx.stroke();
+    shapes.push(['seg', rect.x + 6, rect.y + (rect.h / 3) * i, rect.x + rect.w - 6, rect.y + (rect.h / 3) * i, 'rgba(0,0,0,0.18)', 2]);
   }
   if (plot.crop && plot.crop.watered) {
-    ctx.fillStyle = 'rgba(90, 169, 230, 0.5)';
-    rrect(ctx, rect.x + 4, rect.y + rect.h - 12, rect.w - 8, 6, 3);
-    ctx.fill();
+    shapes.push(['rrect', rect.x + 4, rect.y + rect.h - 12, rect.w - 8, 6, 3, 'rgba(90, 169, 230, 0.5)']);
   }
+  paint(ctx, shapes);
+}
+
+/** Shape lists for a sprout, a bush and an almost-ripe plant. */
+function youngCropShapes(cx, base, cropDef, stage) {
+  if (stage === 0) {
+    return [
+      ['bend', cx, base, cx - 8, base - 12, cx - 12, base - 16, cropDef.leaf, 3],
+      ['bend', cx, base, cx + 8, base - 12, cx + 12, base - 16, cropDef.leaf, 3],
+    ];
+  }
+  if (stage === 1) {
+    return [
+      ['oval', cx - 8, base - 10, 10, 8, cropDef.leaf],
+      ['oval', cx + 8, base - 10, 10, 8, cropDef.leaf],
+      ['oval', cx, base - 16, 11, 9, cropDef.leaf],
+    ];
+  }
+  return [
+    ['seg', cx, base, cx, base - 26, cropDef.stem, 4],
+    ['oval', cx - 12, base - 16, 11, 6, cropDef.leaf],
+    ['oval', cx + 12, base - 18, 11, 6, cropDef.leaf],
+    ['oval', cx, base - 8, 7, 6, cropDef.fruit],
+  ];
+}
+
+/** Shape lists for each ripe crop, drawn big and unmistakable. */
+function ripeCropShapes(cx, base, cropDef, type) {
+  if (type === 'turnip') {
+    return [
+      ['oval', cx - 8, base - 26, 8, 12, cropDef.leaf],
+      ['oval', cx + 8, base - 26, 8, 12, cropDef.leaf],
+      ['oval', cx, base - 10, 14, 12, cropDef.fruit],
+      ['oval', cx - 5, base - 14, 4, 3, '#fff'],
+    ];
+  }
+  if (type === 'carrot') {
+    return [
+      ['oval', cx - 9, base - 30, 9, 13, cropDef.leaf],
+      ['oval', cx + 9, base - 30, 9, 13, cropDef.leaf],
+      ['oval', cx, base - 34, 8, 14, cropDef.leaf],
+      ['poly', [[cx - 10, base - 20], [cx + 10, base - 20], [cx, base + 2]], cropDef.fruit],
+    ];
+  }
+  if (type === 'corn') {
+    return [
+      ['seg', cx, base, cx, base - 38, cropDef.stem, 5],
+      ['oval', cx - 13, base - 20, 12, 6, cropDef.leaf],
+      ['oval', cx + 13, base - 26, 12, 6, cropDef.leaf],
+      ['rrect', cx - 7, base - 36, 14, 24, 7, cropDef.fruit],
+      ['rect', cx - 7, base - 30, 14, 3, '#e8b93c'],
+      ['rect', cx - 7, base - 22, 14, 3, '#e8b93c'],
+    ];
+  }
+  return [
+    ['oval', cx - 14, base - 12, 13, 7, cropDef.leaf],
+    ['oval', cx + 14, base - 12, 13, 7, cropDef.leaf],
+    ['oval', cx, base - 10, 17, 13, cropDef.fruit],
+    ['bend', cx, base - 22, cx + 4, base - 28, cx + 8, base - 26, cropDef.stem, 3],
+  ];
 }
 
 function drawCrop(ctx, plot) {
@@ -238,141 +299,38 @@ function drawCrop(ctx, plot) {
   const rect = plotRect(plot);
   const cx = rect.x + rect.w / 2;
   const base = rect.y + rect.h - 6;
-  if (crop.stage === 0) {
-    // Sprout: two small leaves.
-    ctx.strokeStyle = cropDef.leaf;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cx, base);
-    ctx.quadraticCurveTo(cx - 8, base - 12, cx - 12, base - 16);
-    ctx.moveTo(cx, base);
-    ctx.quadraticCurveTo(cx + 8, base - 12, cx + 12, base - 16);
-    ctx.stroke();
-    return;
-  }
-  if (crop.stage === 1) {
-    // Growing bush.
-    ctx.fillStyle = cropDef.leaf;
-    oval(ctx, cx - 8, base - 10, 10, 8);
-    oval(ctx, cx + 8, base - 10, 10, 8);
-    oval(ctx, cx, base - 16, 11, 9);
-    return;
-  }
-  if (crop.stage === 2) {
-    // Almost ripe: tall plant, fruit just showing.
-    ctx.strokeStyle = cropDef.stem;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(cx, base);
-    ctx.lineTo(cx, base - 26);
-    ctx.stroke();
-    ctx.fillStyle = cropDef.leaf;
-    oval(ctx, cx - 12, base - 16, 11, 6);
-    oval(ctx, cx + 12, base - 18, 11, 6);
-    ctx.fillStyle = cropDef.fruit;
-    oval(ctx, cx, base - 8, 7, 6);
-    return;
-  }
-  // Ripe: the produce itself, big and unmistakable, with a sparkle.
-  if (crop.type === 'turnip') {
-    ctx.fillStyle = cropDef.leaf;
-    oval(ctx, cx - 8, base - 26, 8, 12);
-    oval(ctx, cx + 8, base - 26, 8, 12);
-    ctx.fillStyle = cropDef.fruit;
-    oval(ctx, cx, base - 10, 14, 12);
-    ctx.fillStyle = '#fff';
-    oval(ctx, cx - 5, base - 14, 4, 3);
-  } else if (crop.type === 'carrot') {
-    ctx.fillStyle = cropDef.leaf;
-    oval(ctx, cx - 9, base - 30, 9, 13);
-    oval(ctx, cx + 9, base - 30, 9, 13);
-    oval(ctx, cx, base - 34, 8, 14);
-    ctx.fillStyle = cropDef.fruit;
-    ctx.beginPath();
-    ctx.moveTo(cx - 10, base - 20);
-    ctx.lineTo(cx + 10, base - 20);
-    ctx.lineTo(cx, base + 2);
-    ctx.closePath();
-    ctx.fill();
-  } else if (crop.type === 'corn') {
-    ctx.strokeStyle = cropDef.stem;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(cx, base);
-    ctx.lineTo(cx, base - 38);
-    ctx.stroke();
-    ctx.fillStyle = cropDef.leaf;
-    oval(ctx, cx - 13, base - 20, 12, 6);
-    oval(ctx, cx + 13, base - 26, 12, 6);
-    ctx.fillStyle = cropDef.fruit;
-    rrect(ctx, cx - 7, base - 36, 14, 24, 7);
-    ctx.fill();
-    ctx.fillStyle = '#e8b93c';
-    ctx.fillRect(cx - 7, base - 30, 14, 3);
-    ctx.fillRect(cx - 7, base - 22, 14, 3);
-  } else {
-    ctx.fillStyle = cropDef.leaf;
-    oval(ctx, cx - 14, base - 12, 13, 7);
-    oval(ctx, cx + 14, base - 12, 13, 7);
-    ctx.fillStyle = cropDef.fruit;
-    oval(ctx, cx, base - 10, 17, 13);
-    ctx.strokeStyle = cropDef.stem;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cx, base - 22);
-    ctx.quadraticCurveTo(cx + 4, base - 28, cx + 8, base - 26);
-    ctx.stroke();
-  }
+  const shapes = crop.stage < 3
+    ? youngCropShapes(cx, base, cropDef, crop.stage)
+    : ripeCropShapes(cx, base, cropDef, crop.type);
+  paint(ctx, shapes);
   // A ripe sparkle so ripeness reads at a glance — on half the ripe
   // crops only, so the field does not glitter all over.
-  if ((plot.col + plot.row) % 2 === 0) {
+  if (crop.stage === 3 && (plot.col + plot.row) % 2 === 0) {
     const tw = 0.6 + 0.4 * Math.sin(performance.now() / 240 + cx);
-    ctx.fillStyle = `rgba(255, 210, 63, ${0.5 * tw})`;
-    ctx.font = '12px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('✦', cx + 20, base - 26);
+    paint(ctx, [['words', '✦', cx + 20, base - 26, '12px sans-serif', `rgba(255, 210, 63, ${0.5 * tw})`]]);
   }
 }
 
 function drawEgg(ctx, egg) {
-  ctx.fillStyle = '#fff8e6';
-  oval(ctx, egg.x, egg.y, 8, 10);
-  ctx.fillStyle = '#f7e3b0';
-  oval(ctx, egg.x - 2, egg.y + 3, 4, 5);
+  paint(ctx, [
+    ['oval', egg.x, egg.y, 8, 10, '#fff8e6'],
+    ['oval', egg.x - 2, egg.y + 3, 4, 5, '#f7e3b0'],
+  ]);
 }
 
 function drawChicken(ctx, chicken) {
   const bob = Math.sin(chicken.phase * 6) * 1.5;
-  ctx.fillStyle = '#fff';
-  oval(ctx, chicken.x, chicken.y + bob, 13, 10);
-  ctx.fillStyle = '#fff';
-  oval(ctx, chicken.x + 10, chicken.y - 8 + bob, 7, 7);
-  ctx.fillStyle = '#ff6b5e';
-  ctx.beginPath();
-  ctx.moveTo(chicken.x + 8, chicken.y - 14 + bob);
-  ctx.lineTo(chicken.x + 12, chicken.y - 18 + bob);
-  ctx.lineTo(chicken.x + 14, chicken.y - 12 + bob);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#ffa726';
-  ctx.beginPath();
-  ctx.moveTo(chicken.x + 17, chicken.y - 8 + bob);
-  ctx.lineTo(chicken.x + 23, chicken.y - 6 + bob);
-  ctx.lineTo(chicken.x + 17, chicken.y - 4 + bob);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#333';
-  ctx.beginPath();
-  ctx.arc(chicken.x + 12, chicken.y - 9 + bob, 1.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#ffa726';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(chicken.x - 4, chicken.y + 9);
-  ctx.lineTo(chicken.x - 4, chicken.y + 14);
-  ctx.moveTo(chicken.x + 4, chicken.y + 9);
-  ctx.lineTo(chicken.x + 4, chicken.y + 14);
-  ctx.stroke();
+  const x = chicken.x;
+  const y = chicken.y + bob;
+  paint(ctx, [
+    ['oval', x, y, 13, 10, '#fff'],
+    ['oval', x + 10, y - 8, 7, 7, '#fff'],
+    ['poly', [[x + 8, y - 14], [x + 12, y - 18], [x + 14, y - 12]], '#ff6b5e'],
+    ['poly', [[x + 17, y - 8], [x + 23, y - 6], [x + 17, y - 4]], '#ffa726'],
+    ['disc', x + 12, y - 9, 1.6, '#333'],
+    ['seg', x - 4, y + 9, x - 4, y + 14, '#ffa726', 2],
+    ['seg', x + 4, y + 9, x + 4, y + 14, '#ffa726', 2],
+  ]);
 }
 
 function drawFarmer(ctx, farm) {
@@ -381,116 +339,87 @@ function drawFarmer(ctx, farm) {
   const swing = f.swing > 0 ? Math.sin((f.swing / 0.28) * Math.PI) : 0;
   ctx.save();
   ctx.translate(f.x, f.y + bob);
-  // Shadow.
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  oval(ctx, 0, 12 - bob, 16, 5);
-  // Legs.
-  ctx.fillStyle = '#4a6fa5';
-  ctx.fillRect(-8, 2, 6, 10);
-  ctx.fillRect(2, 2, 6, 10);
-  // Body: blue overalls.
-  ctx.fillStyle = '#4a6fa5';
-  rrect(ctx, -11, -12, 22, 16, 6);
-  ctx.fill();
-  ctx.fillStyle = '#e2574c';
-  ctx.fillRect(-11, -12, 22, 7);
+  paint(ctx, [
+    ['oval', 0, 12 - bob, 16, 5, 'rgba(0,0,0,0.2)'],
+    ['rect', -8, 2, 6, 10, '#4a6fa5'],
+    ['rect', 2, 2, 6, 10, '#4a6fa5'],
+    ['rrect', -11, -12, 22, 16, 6, '#4a6fa5'],
+    ['rect', -11, -12, 22, 7, '#e2574c'],
+  ]);
   // Arm + tool, swinging when in use.
   const armAngle = f.dir === 'left' ? Math.PI : f.dir === 'right' ? 0 : -Math.PI / 2;
   const swingAngle = armAngle + (f.dir === 'left' ? swing * 1.2 : -swing * 1.2);
   ctx.save();
   ctx.rotate(swingAngle);
-  ctx.strokeStyle = '#8a5a32';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(0, -6);
-  ctx.lineTo(20, -6);
-  ctx.stroke();
+  paint(ctx, [['seg', 0, -6, 20, -6, '#8a5a32', 4]]);
   drawToolHead(ctx, f.swingTool, 22, -6);
   ctx.restore();
-  // Head + straw hat.
-  ctx.fillStyle = '#ffcf9e';
-  oval(ctx, 0, -20, 10, 10);
-  ctx.fillStyle = '#e8b93c';
-  oval(ctx, 0, -26, 16, 5);
-  ctx.fillStyle = '#d9a521';
-  ctx.fillRect(-8, -36, 16, 8);
-  ctx.fillStyle = '#333';
-  ctx.beginPath();
-  ctx.arc(-4, -21, 1.5, 0, Math.PI * 2);
-  ctx.arc(4, -21, 1.5, 0, Math.PI * 2);
-  ctx.fill();
+  paint(ctx, [
+    ['oval', 0, -20, 10, 10, '#ffcf9e'],
+    ['oval', 0, -26, 16, 5, '#e8b93c'],
+    ['rect', -8, -36, 16, 8, '#d9a521'],
+    ['disc', -4, -21, 1.5, '#333'],
+    ['disc', 4, -21, 1.5, '#333'],
+  ]);
   ctx.restore();
 }
 
+/** The head of the tool the farmer holds, at the end of the handle. */
 function drawToolHead(ctx, tool, x, y) {
   if (tool === 'hoe') {
-    ctx.fillStyle = '#9aa5ad';
-    ctx.beginPath();
-    ctx.moveTo(x, y - 7);
-    ctx.lineTo(x + 10, y);
-    ctx.lineTo(x, y + 7);
-    ctx.closePath();
-    ctx.fill();
+    paint(ctx, [['poly', [[x, y - 7], [x + 10, y], [x, y + 7]], '#9aa5ad']]);
   } else if (tool === 'water') {
-    ctx.fillStyle = '#5aa9e6';
-    rrect(ctx, x - 2, y - 8, 14, 16, 4);
-    ctx.fill();
-    ctx.strokeStyle = '#5aa9e6';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x + 12, y - 2);
-    ctx.lineTo(x + 18, y + 4);
-    ctx.stroke();
+    paint(ctx, [
+      ['rrect', x - 2, y - 8, 14, 16, 4, '#5aa9e6'],
+      ['seg', x + 12, y - 2, x + 18, y + 4, '#5aa9e6', 2],
+    ]);
   } else if (tool === 'sickle') {
-    ctx.strokeStyle = '#cfd8dc';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(x + 6, y, 9, Math.PI * 0.9, Math.PI * 2.1);
-    ctx.stroke();
+    paint(ctx, [['arc', x + 6, y, 9, Math.PI * 0.9, Math.PI * 2.1, '#cfd8dc', 4]]);
   } else if (tool === 'seed') {
-    ctx.fillStyle = '#c9a0e8';
-    oval(ctx, x + 6, y, 5, 6);
-    oval(ctx, x + 12, y + 3, 4, 5);
+    paint(ctx, [
+      ['oval', x + 6, y, 5, 6, '#c9a0e8'],
+      ['oval', x + 12, y + 3, 4, 5, '#c9a0e8'],
+    ]);
   }
 }
 
 function drawParticles(ctx, farm) {
+  const shapes = [];
   for (const p of farm.particles) {
-    ctx.globalAlpha = Math.max(0, p.life);
-    ctx.fillStyle = p.color;
-    oval(ctx, p.x, p.y, p.size, p.size);
+    shapes.push(['oval', p.x, p.y, p.size, p.size, p.color]);
   }
+  ctx.save();
+  // Fade each particle with its remaining life.
+  for (let i = 0; i < shapes.length; i += 1) {
+    ctx.globalAlpha = Math.max(0, farm.particles[i].life);
+    paint(ctx, [shapes[i]]);
+  }
+  ctx.restore();
   ctx.globalAlpha = 1;
 }
 
 function drawFloaters(ctx, farm) {
-  ctx.font = 'bold 16px sans-serif';
-  ctx.textAlign = 'center';
   for (const f of farm.floaters) {
+    ctx.save();
     ctx.globalAlpha = Math.min(1, f.life);
-    ctx.fillStyle = f.color;
-    ctx.fillText(f.text, f.x, f.y);
+    paint(ctx, [['words', f.text, f.x, f.y, 'bold 16px sans-serif', f.color]]);
+    ctx.restore();
   }
   ctx.globalAlpha = 1;
 }
 
 function drawRain(ctx, farm) {
   if (farm.weather !== 'rainy') return;
-  ctx.strokeStyle = 'rgba(174, 214, 241, 0.7)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
+  const shapes = [];
   for (const d of farm.rainDrops) {
-    ctx.moveTo(d.x, d.y);
-    ctx.lineTo(d.x - 6, d.y + 16);
+    shapes.push(['seg', d.x, d.y, d.x - 6, d.y + 16, 'rgba(174, 214, 241, 0.7)', 2]);
   }
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(120, 150, 190, 0.12)';
-  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  paint(ctx, shapes);
+  paint(ctx, [['rect', 0, 0, VIEW.width, VIEW.height, 'rgba(120, 150, 190, 0.12)']]);
 }
 
 function drawSeasonTint(ctx, farm) {
-  ctx.fillStyle = seasonOf(farm).tint;
-  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  paint(ctx, [['rect', 0, 0, VIEW.width, VIEW.height, seasonOf(farm).tint]]);
 }
 
 /** The whole farm, one frame. */

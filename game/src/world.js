@@ -9,16 +9,21 @@ import {
 } from './config.js';
 import { int, makeRng, pick, shuffled } from './random.js';
 
-/** A fresh farm. Only the weather and the chickens' wandering use `seed`. */
-export function createWorld(seed = 1) {
-  const rand = makeRng(seed);
+/** The plots of a fresh field: 5 open rows, the rest locked for the shop. */
+function makePlots() {
   const cells = [];
   for (let row = 0; row < FIELD.rowsMax; row += 1) {
     for (let col = 0; col < FIELD.cols; col += 1) {
       cells.push({ row, col, locked: row >= FIELD.rowsStart, tilled: false, crop: null });
     }
   }
-  return {
+  return cells;
+}
+
+/** A fresh farm. Only the weather and the chickens' wandering use `seed`. */
+export function createWorld(seed = 1) {
+  const rand = makeRng(seed);
+  const farm = {
     seed,
     rng: rand,
     day: 1,
@@ -31,7 +36,7 @@ export function createWorld(seed = 1) {
     seeds: { ...START_SEEDS },
     produce: { turnip: 0, carrot: 0, corn: 0, pumpkin: 0 },
     eggs: 0,
-    plots: cells,
+    plots: makePlots(),
     rowsUnlocked: FIELD.rowsStart,
     upgrades: { rows1: false, rows2: false, can: false, hoe: false, boots: false },
     barnBuilt: false,
@@ -46,6 +51,7 @@ export function createWorld(seed = 1) {
     time: 0,
     rainDrops: [],
   };
+  return farm;
 }
 
 export function seasonOf(farm) {
@@ -74,28 +80,25 @@ export function plotAtPoint(farm, x, y) {
   return found && !found.locked ? found : null;
 }
 
+/** Neighbour offsets a tool upgrade reaches, relative to the aim plot. */
+const CAN_PATCH = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]];
+const HOE_ROW = [[0, -1], [0, 0], [0, 1]];
+
 /** The plots a tool swing hits: one plot, or a patch for better tools. */
 export function toolTargets(farm, plot, tool) {
   if (!plot) return [];
-  if (tool === 'water' && farm.upgrades.can) {
-    const patch = [];
-    for (let dr = -1; dr <= 1; dr += 1) {
-      for (let dc = -1; dc <= 1; dc += 1) {
-        const near = plotAt(farm, plot.col + dc, plot.row + dr);
-        if (near && !near.locked) patch.push(near);
-      }
-    }
-    return patch;
+  const offsets = tool === 'water' && farm.upgrades.can
+    ? CAN_PATCH
+    : tool === 'hoe' && farm.upgrades.hoe
+      ? HOE_ROW
+      : null;
+  if (!offsets) return [plot];
+  const hit = [];
+  for (const [dr, dc] of offsets) {
+    const near = plotAt(farm, plot.col + dc, plot.row + dr);
+    if (near && !near.locked) hit.push(near);
   }
-  if (tool === 'hoe' && farm.upgrades.hoe) {
-    const rowPatch = [];
-    for (let dc = -1; dc <= 1; dc += 1) {
-      const near = plotAt(farm, plot.col + dc, plot.row);
-      if (near && !near.locked) rowPatch.push(near);
-    }
-    return rowPatch;
-  }
-  return [plot];
+  return hit;
 }
 
 function addFloater(farm, x, y, text, color = '#fff') {
@@ -114,227 +117,212 @@ function burst(farm, x, y, color, n = 8) {
   }
 }
 
-/** Till a plot (or a row with the Golden Hoe). Returns 'tilled' | 'already' | 'locked'. */
 export function tillPlot(farm, plot) {
   if (!plot || plot.locked) return 'locked';
   if (plot.tilled) return 'already';
   plot.tilled = true;
-  const r = plotRect(plot);
-  burst(farm, r.x + r.w / 2, r.y + r.h / 2, '#8a5a32', 10);
+  const rect = plotRect(plot);
+  burst(farm, rect.x + 29, rect.y + 29, '#8a6b46', 6);
   return 'tilled';
 }
 
-/** Water a plot (or a 3x3 patch with the Brass Can). Returns plots watered. */
-export function waterPlot(farm, plot) {
-  if (!plot || plot.locked) return 0;
-  let watered = 0;
-  for (const target of toolTargets(farm, plot, 'water')) {
-    if (target.crop && !target.crop.watered && target.crop.stage < 3) {
-      target.crop.watered = true;
-      watered += 1;
-      const r = plotRect(target);
-      burst(farm, r.x + r.w / 2, r.y + 14, '#5aa9e6', 6);
-    }
-  }
-  return watered;
-}
-
-/** Plant a seed in tilled, empty soil. Returns 'planted' | 'no-seed' | 'not-tilled' | 'occupied'. */
-export function plantSeed(farm, plot, cropKey) {
+export function plantSeed(farm, plot, key) {
   if (!plot || plot.locked) return 'locked';
   if (!plot.tilled) return 'not-tilled';
   if (plot.crop) return 'occupied';
-  if ((farm.seeds[cropKey] ?? 0) <= 0) return 'no-seed';
-  farm.seeds[cropKey] -= 1;
-  plot.crop = { type: cropKey, stage: 0, watered: false, growth: 0 };
-  const r = plotRect(plot);
-  burst(farm, r.x + r.w / 2, r.y + r.h / 2, CROPS[cropKey].leaf, 8);
+  if (farm.seeds[key] <= 0) return 'no-seed';
+  farm.seeds[key] -= 1;
+  plot.crop = { type: key, growth: 0, stage: 0, watered: false, sparkle: 0 };
+  const rect = plotRect(plot);
+  burst(farm, rect.x + 29, rect.y + 29, '#a8d86e', 5);
   return 'planted';
 }
 
-/** Harvest a ripe crop. Returns its crop key, or null when not ripe. */
+export function waterPlot(farm, plot) {
+  if (!plot || plot.locked || !plot.crop || plot.crop.watered) return 0;
+  plot.crop.watered = true;
+  const rect = plotRect(plot);
+  burst(farm, rect.x + 29, rect.y + 29, '#7ec8e3', 5);
+  return 1;
+}
+
 export function harvestPlot(farm, plot) {
   if (!plot || !plot.crop || plot.crop.stage < 3) return null;
   const key = plot.crop.type;
-  plot.crop = null;
+  const crop = CROPS[key];
   farm.produce[key] += 1;
   farm.harvested += 1;
-  const r = plotRect(plot);
-  burst(farm, r.x + r.w / 2, r.y + r.h / 2, CROPS[key].fruit, 12);
-  addFloater(farm, r.x + r.w / 2, r.y, `+1 ${CROPS[key].name}`, '#ffe066');
+  const rect = plotRect(plot);
+  burst(farm, rect.x + 29, rect.y + 29, crop.color, 10);
+  addFloater(farm, rect.x + 29, rect.y, `+1 ${crop.emoji}`, crop.color);
+  plot.crop = null;
   return key;
 }
 
-/** Pick up an egg lying near (x, y). Returns true when one was taken. */
 export function collectEggAt(farm, x, y) {
-  for (let i = 0; i < farm.eggsOnGround.length; i += 1) {
-    const egg = farm.eggsOnGround[i];
-    if (Math.abs(egg.x - x) < 26 && Math.abs(egg.y - y) < 26) {
-      farm.eggsOnGround.splice(i, 1);
-      farm.eggs += 1;
-      addFloater(farm, egg.x, egg.y - 10, '+1 🥚', '#fff');
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Sell the whole basket. Returns the coins earned. */
-export function sellAll(farm) {
-  let earned = 0;
-  for (const key of CROP_ORDER) {
-    earned += farm.produce[key] * CROPS[key].sellPrice;
-    farm.produce[key] = 0;
-  }
-  earned += farm.eggs * EGG_PRICE;
-  farm.eggs = 0;
-  if (earned > 0) {
-    farm.coins += earned;
-    farm.earned += earned;
-    addFloater(farm, 640, 120, `+${earned} 🪙`, '#ffd23f');
-    checkBarn(farm);
-  }
-  return earned;
-}
-
-/** Buy `qty` seeds of one crop. Returns true when the coins covered it. */
-export function buySeeds(farm, cropKey, qty) {
-  const cost = CROPS[cropKey].seedPrice * qty;
-  if (farm.coins < cost) return false;
-  farm.coins -= cost;
-  farm.seeds[cropKey] += qty;
+  const hit = farm.eggsOnGround.findIndex((egg) => (x - egg.x) ** 2 + (y - egg.y) ** 2 < 30 ** 2);
+  if (hit < 0) return false;
+  farm.eggsOnGround.splice(hit, 1);
+  farm.eggs += 1;
+  addFloater(farm, x, y - 10, '+1 🥚', '#fff8e6');
   return true;
 }
 
-/** Buy an upgrade. Returns 'bought' | 'owned' | 'needs' | 'poor'. */
+export function buySeeds(farm, key, n) {
+  const price = CROPS[key].seedPrice * n;
+  if (farm.coins < price) return false;
+  farm.coins -= price;
+  farm.seeds[key] += n;
+  return true;
+}
+
+/** Cash out the whole basket: produce plus eggs, at the going prices. */
+export function sellAll(farm) {
+  const earned = CROP_ORDER.reduce((sum, key) => sum + farm.produce[key] * CROPS[key].sellPrice, 0)
+    + farm.eggs * EGG_PRICE;
+  if (earned <= 0) return 0;
+  farm.produce = { turnip: 0, carrot: 0, corn: 0, pumpkin: 0 };
+  farm.eggs = 0;
+  farm.coins += earned;
+  farm.earned += earned;
+  if (!farm.barnBuilt && farm.earned >= BARN_GOAL_EARNED) farm.barnBuilt = true;
+  return earned;
+}
+
 export function buyUpgrade(farm, key) {
   const up = UPGRADES[key];
+  if (!up) return 'missing';
   if (farm.upgrades[key]) return 'owned';
   if (up.needs && !farm.upgrades[up.needs]) return 'needs';
   if (farm.coins < up.price) return 'poor';
   farm.coins -= up.price;
   farm.upgrades[key] = true;
-  if (key === 'rows1') unlockRows(farm, 7);
-  if (key === 'rows2') unlockRows(farm, 9);
+  if (key === 'rows1' || key === 'rows2') {
+    // Unlock the next band of field rows for planting.
+    const from = farm.rowsUnlocked;
+    const to = Math.min(FIELD.rowsMax, from + 2);
+    for (const plot of farm.plots) {
+      if (plot.row >= from && plot.row < to) plot.locked = false;
+    }
+    farm.rowsUnlocked = to;
+  }
   return 'bought';
 }
 
-function unlockRows(farm, rows) {
-  farm.rowsUnlocked = rows;
-  for (const plot of farm.plots) {
-    if (plot.row < rows) plot.locked = false;
+/** Grow one crop overnight: a watered day counts, a dry day is lost. */
+function growOvernight(farm, plot) {
+  const crop = plot.crop;
+  if (!crop) return;
+  if (crop.watered) {
+    crop.growth += 1;
+    const days = CROPS[crop.type].daysToGrow;
+    crop.stage = Math.min(3, Math.floor((crop.growth / days) * 3));
+    if (crop.growth >= days) crop.stage = 3;
   }
+  crop.watered = false;
+  if (farm.weather === 'rainy') crop.watered = true;
 }
 
-function checkBarn(farm) {
-  if (!farm.barnBuilt && farm.earned >= BARN_GOAL_EARNED) {
-    farm.barnBuilt = true;
-    addFloater(farm, 640, 180, '🏆 Golden Barn built!', '#ffd23f');
-  }
-}
-
-/** Roll tomorrow's weather. Rain waters every growing crop for free. */
-function rollWeather(farm) {
-  farm.weather = farm.rng() < RAIN_CHANCE ? 'rainy' : 'sunny';
-  if (farm.weather === 'rainy') {
-    for (const plot of farm.plots) {
-      if (plot.crop && plot.crop.stage < 3) plot.crop.watered = true;
-    }
-  }
-}
-
-/** End the day: watered crops grow, chickens lay, the calendar turns. */
-export function endDay(farm) {
-  for (const plot of farm.plots) {
-    if (plot.crop) {
-      if (plot.crop.watered) {
-        // One watered night moves the crop a day closer to ripe; the
-        // stage is the share of its growing days that have passed.
-        plot.crop.growth += 1;
-        const days = CROPS[plot.crop.type].daysToGrow;
-        plot.crop.stage = plot.crop.growth >= days
-          ? 3
-          : Math.floor((plot.crop.growth / days) * 3);
-      }
-      plot.crop.watered = false;
-    }
-  }
+function layEggs(farm) {
+  // One egg per chicken, laid near the coop when they feel like it.
   for (const chicken of farm.chickens) {
-    if (farm.eggsOnGround.length < 4) {
-      farm.eggsOnGround.push({ x: chicken.x + 14, y: chicken.y + 10 });
+    if (farm.rng() < 0.4) {
+      farm.eggsOnGround.push({ x: 1040 + farm.rng() * 100, y: 540 + farm.rng() * 60 });
     }
   }
+}
+
+function advanceCalendar(farm) {
   farm.day += 1;
   farm.seasonDay += 1;
   if (farm.seasonDay > SEASON_DAYS) {
     farm.seasonDay = 1;
     farm.seasonIndex = (farm.seasonIndex + 1) % SEASONS.length;
   }
-  rollWeather(farm);
+  farm.weather = farm.rng() < RAIN_CHANCE ? 'rainy' : 'sunny';
+  if (farm.weather === 'rainy') {
+    farm.rainDrops = Array.from({ length: 80 }, () => ({
+      x: farm.rng() * 1280, y: farm.rng() * 660, speed: 500 + farm.rng() * 300,
+    }));
+  }
+}
+
+export function endDay(farm) {
+  for (const plot of farm.plots) growOvernight(farm, plot);
+  layEggs(farm);
+  advanceCalendar(farm);
   return farm.weather;
 }
 
-/** Chickens wander the yard; the eggs stay where they were laid. */
-export function updateChickens(farm, dt) {
-  for (const chicken of farm.chickens) {
-    chicken.phase += dt;
-    if (chicken.pause > 0) {
-      chicken.pause -= dt;
-      continue;
-    }
-    const dx = chicken.tx - chicken.x;
-    const dy = chicken.ty - chicken.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 4) {
-      chicken.pause = 0.8 + farm.rng() * 2.2;
-      chicken.tx = 1000 + farm.rng() * 220;
-      chicken.ty = 500 + farm.rng() * 120;
-    } else {
-      const speed = 26;
-      chicken.x += (dx / dist) * speed * dt;
-      chicken.y += (dy / dist) * speed * dt;
-    }
-  }
+/** The tilled plots in random order — the shop seeds a fresh mix this way. */
+export function shuffledPlots(farm) {
+  return shuffled(farm.rng, farm.plots.filter((p) => !p.locked));
 }
 
-/** Particles, floaters and the clock all tick forward. */
-export function updateEffects(farm, dt) {
-  farm.time += dt;
+/** One chicken's wandering: pause, pick a spot near the coop, stroll. */
+function wander(farm, chicken, dt) {
+  if (chicken.pause > 0) {
+    chicken.pause -= dt;
+    chicken.phase += dt;
+    return;
+  }
+  const dx = chicken.tx - chicken.x;
+  const dy = chicken.ty - chicken.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 4) {
+    chicken.pause = 1 + farm.rng() * 2.5;
+    chicken.tx = 1000 + farm.rng() * 200;
+    chicken.ty = 500 + farm.rng() * 100;
+    return;
+  }
+  const speed = 26;
+  chicken.x += (dx / dist) * speed * dt;
+  chicken.y += (dy / dist) * speed * dt;
+  chicken.phase += dt;
+}
+
+export function updateChickens(farm, dt) {
+  for (const chicken of farm.chickens) wander(farm, chicken, dt);
+}
+
+function tickParticles(farm, dt) {
   for (const p of farm.particles) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.vy += 140 * dt;
+    p.vy += 200 * dt;
     p.life -= dt;
   }
   farm.particles = farm.particles.filter((p) => p.life > 0);
+}
+
+function tickFloaters(farm, dt) {
   for (const f of farm.floaters) {
-    f.y -= 26 * dt;
+    f.y -= 30 * dt;
     f.life -= dt;
   }
   farm.floaters = farm.floaters.filter((f) => f.life > 0);
-  if (farm.weather === 'rainy') {
-    if (farm.rainDrops.length < 60 && farm.rng() < 0.6) {
-      farm.rainDrops.push({ x: farm.rng() * 1280, y: -10, speed: 420 + farm.rng() * 160 });
+}
+
+function tickRain(farm, dt) {
+  if (farm.weather !== 'rainy') return;
+  for (const drop of farm.rainDrops) {
+    drop.y += drop.speed * dt;
+    drop.x -= 60 * dt;
+    if (drop.y > 660) {
+      drop.y = -20;
+      drop.x = farm.rng() * 1280 + 100;
     }
-    for (const d of farm.rainDrops) d.y += d.speed * dt;
-    farm.rainDrops = farm.rainDrops.filter((d) => d.y < 680);
-  } else {
-    farm.rainDrops = [];
   }
 }
 
-/** Coins plus everything the basket would sell for. */
-export function farmValue(farm) {
-  let value = farm.coins;
-  for (const key of CROP_ORDER) value += farm.produce[key] * CROPS[key].sellPrice;
-  value += farm.eggs * EGG_PRICE;
-  return value;
+export function updateEffects(farm, dt) {
+  farm.time += dt;
+  tickParticles(farm, dt);
+  tickFloaters(farm, dt);
+  tickRain(farm, dt);
+  for (const plot of farm.plots) {
+    if (plot.crop && plot.crop.stage === 3) {
+      plot.crop.sparkle = (plot.crop.sparkle || 0) + dt;
+    }
+  }
 }
-
-/** The open plots in a random order, for the screenshot stager. */
-export function shuffledPlots(farm) {
-  const open = farm.plots.filter((p) => !p.locked);
-  return shuffled(farm.rng, open);
-}
-
-export { int, pick };

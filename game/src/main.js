@@ -54,27 +54,30 @@ function toolLabel() {
   return 'Sickle';
 }
 
+/** One row of the top bar: which element it fills and how its text reads. */
+const HUD_FIELDS = [
+  ['day', (f) => `Day ${f.day}`],
+  ['season', (f) => {
+    const s = seasonOf(f);
+    return `${s.emoji} ${s.name} · Day ${f.seasonDay}/${SEASON_DAYS}`;
+  }],
+  ['weather', (f) => (f.weather === 'rainy' ? '🌧️ Rainy — free watering!' : '☀️ Sunny')],
+  ['coins', (f) => `🪙 ${f.coins}`],
+  ['seeds', (f) => `🌱 ${CROP_ORDER.reduce((n, k) => n + f.seeds[k], 0)} seeds`],
+  ['produce', (f) => `🧺 ${CROP_ORDER.reduce((n, k) => n + f.produce[k], 0)} produce`],
+  ['eggs', (f) => `🥚 ${f.eggs} eggs`],
+  ['barn', (f) => (f.barnBuilt ? '🏆 Golden Barn built!' : `🏚️ Barn goal: ${f.earned}/500 🪙 earned`)],
+];
+
 function updateHud() {
-  const season = seasonOf(farm);
-  const produceCount = CROP_ORDER.reduce((n, k) => n + farm.produce[k], 0);
-  const seedCount = CROP_ORDER.reduce((n, k) => n + farm.seeds[k], 0);
-  const weatherText = farm.weather === 'rainy' ? '🌧️ Rainy — crops watered free!' : '☀️ Sunny';
-  const barnText = farm.barnBuilt ? 'built ★' : `${farm.earned}/500 🪙`;
-  const hud = `Day ${farm.day} | ${season.emoji} ${season.name} ${farm.seasonDay}/${SEASON_DAYS} | ${weatherText} | 🪙 ${farm.coins} | 🌱 ${seedCount} seeds | 🧺 ${produceCount} produce | 🥚 ${farm.eggs} eggs | Tool: ${toolLabel()} | Barn: ${barnText}`;
-  if (hud === lastHud) return;
-  lastHud = hud;
-  $('day').textContent = `Day ${farm.day}`;
-  $('season').textContent = `${season.emoji} ${season.name} · Day ${farm.seasonDay}/${SEASON_DAYS}`;
-  $('weather').textContent = farm.weather === 'rainy' ? '🌧️ Rainy — free watering!' : '☀️ Sunny';
-  $('coins').textContent = `🪙 ${farm.coins}`;
-  $('seeds').textContent = `🌱 ${seedCount} seeds`;
-  $('produce').textContent = `🧺 ${produceCount} produce`;
-  $('eggs').textContent = `🥚 ${farm.eggs} eggs`;
-  $('barn').textContent = farm.barnBuilt ? '🏆 Golden Barn built!' : `🏚️ Barn goal: ${farm.earned}/500 🪙 earned`;
+  const key = HUD_FIELDS.map(([id, text]) => `${id}=${text(farm)}`).join('|');
+  if (key === lastHud) return;
+  lastHud = key;
+  for (const [id, text] of HUD_FIELDS) $(id).textContent = text(farm);
   // Seed packet counts on the toolbar (the spans themselves carry the ids).
-  for (const key of CROP_ORDER) {
-    const el = $(`seed-${key}`);
-    if (el) el.textContent = `×${farm.seeds[key]}`;
+  for (const k of CROP_ORDER) {
+    const el = $(`seed-${k}`);
+    if (el) el.textContent = `×${farm.seeds[k]}`;
   }
 }
 
@@ -82,7 +85,8 @@ function selectTool(tool, seedKey) {
   selectedTool = tool;
   if (seedKey) selectedSeed = seedKey;
   document.querySelectorAll('#toolbar .tool').forEach((el) => {
-    el.classList.toggle('active', el.dataset.tool === tool && (tool !== 'seed' || el.dataset.seed === selectedSeed));
+    const matches = el.dataset.tool === tool && (tool !== 'seed' || el.dataset.seed === selectedSeed);
+    el.classList.toggle('active', matches);
   });
   lastHud = '';
   updateHud();
@@ -93,49 +97,67 @@ function openShop(open) {
   if (open) renderShop();
 }
 
+/** One shop row: a label on the left, buttons on the right. */
+function shopRow(labelHtml) {
+  const row = document.createElement('div');
+  row.className = 'shop-row';
+  row.innerHTML = labelHtml;
+  return row;
+}
+
+function seedRow(key) {
+  const crop = CROPS[key];
+  const row = shopRow(`<span>${crop.emoji} ${crop.name} seeds — ${crop.seedPrice} 🪙 each (own ${farm.seeds[key]})</span>`);
+  for (const qty of [1, 5]) {
+    const buy = document.createElement('button');
+    buy.textContent = `Buy ${qty}`;
+    buy.addEventListener('click', () => {
+      unlockAudio();
+      if (buySeeds(farm, key, qty)) {
+        sfx.buy();
+        renderShop();
+      } else {
+        sfx.error();
+        showToast('Not enough coins!');
+      }
+    });
+    row.appendChild(buy);
+  }
+  return row;
+}
+
+function upgradeRow(key) {
+  const up = UPGRADES[key];
+  const owned = farm.upgrades[key];
+  const needs = up.needs && !farm.upgrades[up.needs];
+  const row = shopRow(`<span>${up.emoji} ${up.name} — ${owned ? 'OWNED ✓' : `${up.price} 🪙`}<br><small>${up.blurb}</small></span>`);
+  const buy = document.createElement('button');
+  buy.textContent = owned ? 'Owned' : 'Buy';
+  buy.disabled = owned || needs;
+  buy.addEventListener('click', () => {
+    unlockAudio();
+    const result = buyUpgrade(farm, key);
+    if (result === 'bought') {
+      sfx.buy();
+      showToast(`${up.name} bought!`);
+      renderShop();
+    } else if (result === 'poor') {
+      sfx.error();
+      showToast('Not enough coins yet — sell some produce!');
+    } else if (result === 'needs') {
+      sfx.error();
+      showToast('Buy the smaller field first.');
+    }
+  });
+  row.appendChild(buy);
+  return row;
+}
+
 function renderShop() {
   const list = $('shop-items');
   list.innerHTML = '';
-  for (const key of CROP_ORDER) {
-    const crop = CROPS[key];
-    const row = document.createElement('div');
-    row.className = 'shop-row';
-    row.innerHTML = `<span>${crop.emoji} ${crop.name} seeds — ${crop.seedPrice} 🪙 each (own ${farm.seeds[key]})</span>`;
-    const buy1 = document.createElement('button');
-    buy1.textContent = 'Buy 1';
-    buy1.addEventListener('click', () => {
-      unlockAudio();
-      if (buySeeds(farm, key, 1)) { sfx.buy(); renderShop(); } else { sfx.error(); showToast('Not enough coins!'); }
-    });
-    const buy5 = document.createElement('button');
-    buy5.textContent = 'Buy 5';
-    buy5.addEventListener('click', () => {
-      unlockAudio();
-      if (buySeeds(farm, key, 5)) { sfx.buy(); renderShop(); } else { sfx.error(); showToast('Not enough coins!'); }
-    });
-    row.append(buy1, buy5);
-    list.appendChild(row);
-  }
-  for (const key of UPGRADE_ORDER) {
-    const up = UPGRADES[key];
-    const row = document.createElement('div');
-    row.className = 'shop-row';
-    const owned = farm.upgrades[key];
-    const needs = up.needs && !farm.upgrades[up.needs];
-    row.innerHTML = `<span>${up.emoji} ${up.name} — ${owned ? 'OWNED ✓' : `${up.price} 🪙`}<br><small>${up.blurb}</small></span>`;
-    const buy = document.createElement('button');
-    buy.textContent = owned ? 'Owned' : 'Buy';
-    buy.disabled = owned || needs;
-    buy.addEventListener('click', () => {
-      unlockAudio();
-      const result = buyUpgrade(farm, key);
-      if (result === 'bought') { sfx.buy(); showToast(`${up.name} bought!`); renderShop(); }
-      else if (result === 'poor') { sfx.error(); showToast('Not enough coins yet — sell some produce!'); }
-      else if (result === 'needs') { sfx.error(); showToast('Buy the smaller field first.'); }
-    });
-    row.appendChild(buy);
-    list.appendChild(row);
-  }
+  for (const key of CROP_ORDER) list.appendChild(seedRow(key));
+  for (const key of UPGRADE_ORDER) list.appendChild(upgradeRow(key));
   $('shop-coins').textContent = `🪙 ${farm.coins}`;
 }
 
@@ -174,10 +196,8 @@ function useToolOn(x, y) {
   }
   const report = useToolAt(farm, x, y, selectedTool, selectedSeed);
   if (report.done) {
-    if (report.kind === 'till') sfx.till();
-    if (report.kind === 'water') sfx.water();
-    if (report.kind === 'plant') sfx.plant();
-    if (report.kind === 'harvest') sfx.harvest();
+    const sounds = { till: 'till', water: 'water', plant: 'plant', harvest: 'harvest' };
+    if (sounds[report.kind]) sfx[sounds[report.kind]]();
   } else if (report.detail) {
     sfx.error();
     showToast(report.detail);
@@ -218,6 +238,30 @@ function bindToolbar() {
   });
 }
 
+/** What each key does while playing (the title screen takes Enter/Space). */
+const KEY_ACTIONS = {
+  1: () => selectTool('hoe'),
+  2: () => selectTool('water'),
+  3: () => selectTool('seed', 'turnip'),
+  4: () => selectTool('seed', 'carrot'),
+  5: () => selectTool('seed', 'corn'),
+  6: () => selectTool('seed', 'pumpkin'),
+  7: () => selectTool('sickle'),
+  e: () => sleep(),
+  b: () => openShop(true),
+  escape: () => openShop(false),
+  m: () => {
+    setMuted(!isMuted());
+    $('btn-sound').textContent = isMuted() ? '🔇 Sound off' : '🔊 Sound on';
+  },
+  ' ': () => {
+    // Use the tool on the plot in front of the farmer.
+    const f = farm.farmer;
+    const ahead = { up: [f.x, f.y - 46], down: [f.x, f.y + 46], left: [f.x - 46, f.y], right: [f.x + 46, f.y] }[f.dir];
+    useToolOn(ahead[0], ahead[1]);
+  },
+};
+
 function handleKeys() {
   const key = takeKey(input);
   if (!key) return;
@@ -228,26 +272,8 @@ function handleKeys() {
     }
     return;
   }
-  if (key === '1') selectTool('hoe');
-  if (key === '2') selectTool('water');
-  if (key === '3') selectTool('seed', 'turnip');
-  if (key === '4') selectTool('seed', 'carrot');
-  if (key === '5') selectTool('seed', 'corn');
-  if (key === '6') selectTool('seed', 'pumpkin');
-  if (key === '7') selectTool('sickle');
-  if (key === 'e') sleep();
-  if (key === 'b') openShop(true);
-  if (key === 'escape') openShop(false);
-  if (key === 'm') {
-    setMuted(!isMuted());
-    $('btn-sound').textContent = isMuted() ? '🔇 Sound off' : '🔊 Sound on';
-  }
-  if (key === ' ') {
-    // Use the tool on the plot in front of the farmer.
-    const f = farm.farmer;
-    const ahead = { up: [f.x, f.y - 46], down: [f.x, f.y + 46], left: [f.x - 46, f.y], right: [f.x + 46, f.y] }[f.dir];
-    useToolOn(ahead[0], ahead[1]);
-  }
+  const action = KEY_ACTIONS[key];
+  if (action) action();
 }
 
 let last = performance.now();

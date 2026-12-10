@@ -68,92 +68,81 @@ function harvestAndSell(farm) {
 }
 
 /**
+ * What each scene is made of: the seed stock, the upgrades, the crop
+ * mix, the sleeps, the calendar it claims, the farmer's spot, and the
+ * basket it shows. The stager below plays the same steps for all of them.
+ */
+const SCENES = {
+  cover: {
+    seeds: 20, upgrades: ['rows1'], mix: ['turnip', 'carrot', 'corn', 'pumpkin'], sleeps: 2,
+    replant: true, calendar: [12, 1, 2], coins: 342, earned: 210,
+    farmer: { x: 640, y: 470, dir: 'up', swing: 0.2, tool: 'water' },
+    produce: { turnip: 6, carrot: 4, corn: 2, pumpkin: 1 }, eggs: 3,
+    groundEggs: [{ x: 1080, y: 560 }, { x: 1120, y: 585 }],
+    shop: false, toast: '',
+  },
+  harvest: {
+    seeds: 20, upgrades: ['rows1', 'can'], mix: ['pumpkin', 'corn', 'pumpkin', 'carrot'], sleeps: 5,
+    replant: false, calendar: [28, 2, 8], coins: 486, earned: 430,
+    farmer: { x: 560, y: 430, dir: 'right', swing: 0.2, tool: 'sickle' },
+    produce: { turnip: 9, carrot: 7, corn: 5, pumpkin: 4 }, eggs: 5,
+    groundEggs: [{ x: 1090, y: 555 }],
+    shop: false, toast: 'Ripe pumpkins! Press 7 and click to harvest.',
+  },
+  market: {
+    seeds: 12, upgrades: ['rows1', 'boots'], mix: ['corn', 'carrot', 'turnip', 'pumpkin'], sleeps: 3,
+    replant: false, calendar: [19, 1, 9], coins: 268, earned: 320,
+    farmer: { x: 700, y: 520, dir: 'down', swing: 0, tool: null },
+    produce: { turnip: 12, carrot: 8, corn: 6, pumpkin: 2 }, eggs: 4,
+    groundEggs: [],
+    shop: true, toast: '',
+  },
+  planting: {
+    seeds: 20, upgrades: [], mix: ['turnip', 'carrot'], sleeps: 0,
+    replant: false, calendar: [2, 0, 2], coins: 48, earned: 0,
+    farmer: { x: 520, y: 420, dir: 'up', swing: 0.2, tool: 'hoe' },
+    produce: { turnip: 0, carrot: 0, corn: 0, pumpkin: 0 }, eggs: 0,
+    groundEggs: [],
+    shop: false, toast: 'Hoe the soil, plant seeds, water them, sleep to grow!',
+  },
+};
+
+/** Play one scene's steps forward from a fresh farm and dress the result. */
+function stageFrom(desc, seed) {
+  const farm = createWorld(seed);
+  stockSeeds(farm, desc.seeds);
+  for (const key of desc.upgrades) buyUpgrade(farm, key);
+  tillAll(farm);
+  plantMix(farm, desc.mix);
+  sleepDays(farm, desc.sleeps);
+  waterAll(farm);
+  if (desc.replant) {
+    // Re-plant a few fresh sprouts so all four stages read at once.
+    for (const plot of farm.plots.slice(0, 4)) {
+      if (plot.crop) plot.crop = null;
+      plantSeed(farm, plot, 'turnip');
+    }
+  }
+  setCalendar(farm, desc.calendar[0], desc.calendar[1], desc.calendar[2]);
+  farm.coins = desc.coins;
+  farm.earned = desc.earned;
+  farm.farmer.x = desc.farmer.x;
+  farm.farmer.y = desc.farmer.y;
+  farm.farmer.dir = desc.farmer.dir;
+  farm.farmer.swing = desc.farmer.swing;
+  farm.farmer.swingTool = desc.farmer.tool;
+  farm.produce = { ...desc.produce };
+  farm.eggs = desc.eggs;
+  farm.eggsOnGround = desc.groundEggs.map((e) => ({ ...e }));
+  return finish(farm, { state: farm, screen: 'play', shopOpen: desc.shop, toast: desc.toast });
+}
+
+/**
  * Stage the named scene on a fresh world and return what the page should
  * show over it: { screen, shopOpen, toast }. Any other name is 'planting'.
  */
 export function stageShot(name, seed = 1) {
-  const farm = createWorld(seed);
-  if (name === 'cover') {
-    // A thriving mid-summer farm: every stage on show, farmer mid-field.
-    stockSeeds(farm, 20);
-    buyUpgrade(farm, 'rows1');
-    tillAll(farm);
-    plantMix(farm, ['turnip', 'carrot', 'corn', 'pumpkin']);
-    sleepDays(farm, 2);
-    waterAll(farm);
-    // Re-plant a few fresh sprouts so all four stages read at once.
-    for (const plot of farm.plots.slice(0, 4)) {
-      if (plot.crop) { plot.crop = null; }
-      plantSeed(farm, plot, 'turnip');
-    }
-    setCalendar(farm, 12, 1, 2);
-    farm.coins = 342;
-    farm.earned = 210;
-    farm.farmer.x = 640;
-    farm.farmer.y = 470;
-    farm.farmer.dir = 'up';
-    farm.farmer.swing = 0.2;
-    farm.farmer.swingTool = 'water';
-    farm.produce = { turnip: 6, carrot: 4, corn: 2, pumpkin: 1 };
-    farm.eggs = 3;
-    farm.eggsOnGround = [{ x: 1080, y: 560 }, { x: 1120, y: 585 }];
-    return finish(farm, { state: farm, screen: 'play', shopOpen: false, toast: '' });
-  }
-  if (name === 'harvest') {
-    // Golden autumn morning: pumpkins and corn ripe, basket full.
-    stockSeeds(farm, 20);
-    buyUpgrade(farm, 'rows1');
-    buyUpgrade(farm, 'can');
-    tillAll(farm);
-    plantMix(farm, ['pumpkin', 'corn', 'pumpkin', 'carrot']);
-    sleepDays(farm, 5);
-    waterAll(farm);
-    setCalendar(farm, 28, 2, 8);
-    farm.coins = 486;
-    farm.earned = 430;
-    farm.farmer.x = 560;
-    farm.farmer.y = 430;
-    farm.farmer.dir = 'right';
-    farm.farmer.swing = 0.2;
-    farm.farmer.swingTool = 'sickle';
-    farm.produce = { turnip: 9, carrot: 7, corn: 5, pumpkin: 4 };
-    farm.eggs = 5;
-    farm.eggsOnGround = [{ x: 1090, y: 555 }];
-    return finish(farm, { state: farm, screen: 'play', shopOpen: false, toast: 'Ripe pumpkins! Press 7 and click to harvest.' });
-  }
-  if (name === 'market') {
-    // Shop open over a rich late-summer farm, inventory full.
-    stockSeeds(farm, 12);
-    buyUpgrade(farm, 'rows1');
-    buyUpgrade(farm, 'boots');
-    tillAll(farm);
-    plantMix(farm, ['corn', 'carrot', 'turnip', 'pumpkin']);
-    sleepDays(farm, 3);
-    waterAll(farm);
-    setCalendar(farm, 19, 1, 9);
-    farm.coins = 268;
-    farm.earned = 320;
-    farm.farmer.x = 700;
-    farm.farmer.y = 520;
-    farm.farmer.dir = 'down';
-    farm.produce = { turnip: 12, carrot: 8, corn: 6, pumpkin: 2 };
-    farm.eggs = 4;
-    return finish(farm, { state: farm, screen: 'play', shopOpen: true, toast: '' });
-  }
-  // 'planting': day 2 of spring, fresh rows, hoe in hand.
-  stockSeeds(farm, 20);
-  tillAll(farm);
-  plantMix(farm, ['turnip', 'carrot']);
-  waterAll(farm);
-  setCalendar(farm, 2, 0, 2);
-  farm.coins = 48;
-  farm.earned = 0;
-  farm.farmer.x = 520;
-  farm.farmer.y = 420;
-  farm.farmer.dir = 'up';
-  farm.farmer.swing = 0.2;
-  farm.farmer.swingTool = 'hoe';
-  return finish(farm, { state: farm, screen: 'play', shopOpen: false, toast: 'Hoe the soil, plant seeds, water them, sleep to grow!' });
+  return stageFrom(SCENES[name] ?? SCENES.planting, seed);
 }
 
 /** The staged scenes, in screenshot order. */
